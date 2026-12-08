@@ -1,0 +1,26 @@
+# Build outputs
+build/
+build-*/
+out/
+*.o
+*.d
+*.elf
+*.bin
+*.hex
+*.map
+*.exe
+
+# Python
+__pycache__/
+.pytest_cache/
+*.pyc
+.venv/
+
+# Editor / OS
+.vscode/*
+!.vscode/settings.json
+!.vscode/tasks.json
+!.vscode/launch.json
+!.vscode/extensions.json
+.DS_Store
+Thumbs.db
