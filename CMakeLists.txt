@@ -30,8 +30,8 @@ target_link_libraries(sim_sensors PUBLIC app)
 target_compile_options(sim_sensors PRIVATE ${APP_WARNINGS})
 
 if(CMAKE_CROSSCOMPILING)
-    # Firmware target is added in Phase 3 (needs arm-none-eabi-gcc and the STM32F1 HAL).
-    message(FATAL_ERROR "Firmware build not yet implemented (Phase 3).")
+    enable_language(ASM)
+    add_subdirectory(firmware)
 else()
     enable_testing()
     add_subdirectory(tests)
