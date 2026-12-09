@@ -90,7 +90,7 @@
 - **FR-06.3** The contactor request shall be ON only in CHARGING.
 
 ### FR-07 Session management
-- **FR-07.1** The controller shall track session start tick, stop tick, elapsed time, number of completed sessions and the end reason (USER_STOP, DISCONNECTED, FAULT).
+- **FR-07.1** The controller shall track session start tick, stop tick, elapsed time, number of completed sessions and the end reason (USER_STOP, DISCONNECTED, FAULT). A *completed* session is one ended by USER_STOP. A separate total counts every session.
 - **FR-07.2** A session starts only on the READY → CHARGING transition and ends only when CHARGING is left.
 - **FR-07.3** Elapsed time shall be computed with unsigned modular arithmetic, so that it is correct across tick rollover.
 

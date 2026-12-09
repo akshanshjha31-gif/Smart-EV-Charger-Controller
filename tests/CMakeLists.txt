@@ -11,3 +11,6 @@ function(add_unit_test name)
 endfunction()
 
 add_unit_test(test_charger_sm)
+add_unit_test(test_fault_manager)
+add_unit_test(test_safety_monitor)
+add_unit_test(test_session_manager)

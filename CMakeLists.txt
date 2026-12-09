@@ -12,8 +12,11 @@ set(APP_WARNINGS -Wall -Wextra -Wpedantic -Wshadow -Wconversion -Wsign-conversio
 # Portable application modules: built identically for host tests and for the MCU.
 add_library(app STATIC
     firmware/App/charger_sm.c
+    firmware/App/fault_manager.c
+    firmware/App/safety_monitor.c
+    firmware/App/session_manager.c
 )
-target_include_directories(app PUBLIC firmware/App)
+target_include_directories(app PUBLIC firmware/App firmware/Inc)
 target_compile_options(app PRIVATE ${APP_WARNINGS})
 
 if(CMAKE_CROSSCOMPILING)
