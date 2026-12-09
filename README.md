@@ -17,8 +17,8 @@ a vehicle or a charging power stage.
 | What | Status |
 |---|---|
 | Application logic (state machine, faults, safety, sessions, parser, config/CRC, diagnostics) | Built with `-Wall -Wextra -Wconversion -Werror`; **82 unit tests + 56 integration tests pass on the host** |
-| STM32 drivers and core (`Drivers/`, `Core/`) | Written; syntax-checked against the real STM32F1 HAL headers with host GCC. **Not yet compiled with arm-none-eabi-gcc** |
-| Firmware image, flashing, behaviour on the board | **Not yet done**: no Arm toolchain and no board attached so far |
+| Firmware image (`firmware.elf/.hex/.bin`) | **Builds** with arm-none-eabi-gcc 12.3.1 (xPack, via PlatformIO), MinSizeRel, no compiler warnings: FLASH 15 716 B / 63 KB (24.4 %), RAM 4 192 B / 20 KB (20.5 %, incl. 2 KB stack reserve) |
+| Flashing, behaviour on the board | **Not yet done**: no board / ST-Link attached so far |
 | Timing (10 ms loop, ≤ 20 ms fault response) | Instrumented (DWT cycle counter, reported by `STATUS`); **not yet measured on hardware** |
 
 ## Architecture
@@ -72,14 +72,26 @@ cmake --preset host && cmake --build --preset host && ctest --preset host
 cmake --preset firmware && cmake --build --preset firmware
 ```
 
-If `arm-none-eabi-gcc` is not on PATH, set `ARM_TOOLCHAIN_DIR` to its `bin` folder.
+If `arm-none-eabi-gcc` is not on PATH, set `ARM_TOOLCHAIN_DIR` to its `bin` folder. PlatformIO's
+toolchain works: `pio pkg install -g -t platformio/toolchain-gccarmnoneeabi@~1.120301.0`, then
+`ARM_TOOLCHAIN_DIR=%USERPROFILE%/.platformio/packages/toolchain-gccarmnoneeabi/bin`.
+
+The link prints newlib's "`_write`/`_read` is not implemented" warnings: they come from libc's exit-time
+stdio cleanup, which never runs because `main()` does not return.
 
 ## Flash and run
 
-```bash
-STM32_Programmer_CLI -c port=SWD -w build/firmware/firmware/firmware.hex -v -rst
+With an ST-Link V2 on SWDIO/SWCLK/GND/3.3V, using PlatformIO's tools
+(`pio pkg install -g -t platformio/tool-stlink -t platformio/tool-openocd`):
+
+```powershell
+powershell -ExecutionPolicy Bypass -File tools\flash.ps1 -Probe            # is the ST-Link seen?
+powershell -ExecutionPolicy Bypass -File tools\flash.ps1 -Build            # build + st-flash
+powershell -ExecutionPolicy Bypass -File tools\flash.ps1 -Method openocd   # alternative (accepts CKS32 clones)
 python tools/uart_test.py COM5        # scripted hardware smoke test
 ```
+
+STM32CubeProgrammer works too: `STM32_Programmer_CLI -c port=SWD -w build/firmware/firmware/firmware.hex -v -rst`.
 
 ## Try it without hardware
 
