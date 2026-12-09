@@ -8,6 +8,9 @@
 #ifndef APP_CONFIG_H
 #define APP_CONFIG_H
 
+/** Firmware version reported at boot and by STATUS. */
+#define APP_FW_VERSION              "0.9.0"
+
 /* ------------------------------------------------------------------ timing */
 /** SysTick frequency; one tick = 1 ms. */
 #define APP_TICK_HZ                 1000u

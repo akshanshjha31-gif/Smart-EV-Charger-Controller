@@ -15,9 +15,19 @@ add_library(app STATIC
     firmware/App/fault_manager.c
     firmware/App/safety_monitor.c
     firmware/App/session_manager.c
+    firmware/App/command_parser.c
+    firmware/App/config_store.c
+    firmware/App/diagnostics.c
+    firmware/App/charger_app.c
 )
 target_include_directories(app PUBLIC firmware/App firmware/Inc)
 target_compile_options(app PRIVATE ${APP_WARNINGS})
+
+# Simulated sensor backend: portable, shared by the firmware and the host simulator.
+add_library(sim_sensors STATIC firmware/Drivers/sensor_backend.c)
+target_include_directories(sim_sensors PUBLIC firmware/Drivers)
+target_link_libraries(sim_sensors PUBLIC app)
+target_compile_options(sim_sensors PRIVATE ${APP_WARNINGS})
 
 if(CMAKE_CROSSCOMPILING)
     # Firmware target is added in Phase 3 (needs arm-none-eabi-gcc and the STM32F1 HAL).

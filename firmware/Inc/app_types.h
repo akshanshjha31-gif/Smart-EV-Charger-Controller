@@ -25,6 +25,16 @@ typedef enum {
 typedef uint16_t fault_mask_t;
 #define FAULT_BIT(code) ((fault_mask_t)(1u << (unsigned)(code)))
 
+/** Simulated fault injections (INJECT command). */
+typedef enum {
+    INJECT_OVERCURRENT = 0,
+    INJECT_OVERTEMP,
+    INJECT_OVERVOLTAGE,
+    INJECT_EMERGENCY_STOP,
+    INJECT_CLEAR,          /**< return all simulated values to nominal, release e-stop */
+    INJECT_COUNT
+} inject_kind_t;
+
 /** One sensor sample in internal units (docs/requirements.md section 1.1). */
 typedef struct {
     int32_t current_ma;

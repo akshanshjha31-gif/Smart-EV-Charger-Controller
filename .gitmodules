@@ -1,0 +1,9 @@
+[submodule "firmware/third_party/stm32f1xx_hal_driver"]
+	path = firmware/third_party/stm32f1xx_hal_driver
+	url = https://github.com/STMicroelectronics/stm32f1xx_hal_driver.git
+[submodule "firmware/third_party/cmsis_device_f1"]
+	path = firmware/third_party/cmsis_device_f1
+	url = https://github.com/STMicroelectronics/cmsis_device_f1.git
+[submodule "firmware/third_party/cmsis_core"]
+	path = firmware/third_party/cmsis_core
+	url = https://github.com/STMicroelectronics/cmsis_core.git
