@@ -1,9 +1,8 @@
-/**
- * @file    diagnostics.h
- * @brief   HELP, STATUS and FAULTS reports (FR-09). Portable C99.
+/*
+ * diagnostics.h - HELP, STATUS and FAULTS reports.
  *
- * Every report ends with a line starting with "OK", so a test tool can tell where
- * the response ends.
+ * Every report ends with a line starting with "OK", so a test script knows where the
+ * response ends.
  */
 #ifndef DIAGNOSTICS_H
 #define DIAGNOSTICS_H

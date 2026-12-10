@@ -1,6 +1,5 @@
-/**
- * @file    flash_storage.h
- * @brief   Internal-Flash backend for the configuration record (FR-08.4, FR-08.5).
+/*
+ * flash_storage.h - stores the configuration record in the last Flash page.
  *
  * STM32F103C8 (medium density): 64 KB Flash in 64 pages of 1 KB, erase granularity
  * one page, programming in 16-bit half-words, ~10 000 erase cycles per page

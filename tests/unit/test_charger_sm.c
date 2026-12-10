@@ -125,13 +125,14 @@ void test_start_rejected_when_each_start_permissive_fails(void)
     }
 }
 
-void test_null_permissives_fail_safe(void)
+void test_no_permissives_blocks_start_but_not_fault(void)
 {
+    const charger_permissives_t none = { false, false, false, false };
     goto_state(CHARGER_READY);
-    TEST_ASSERT_EQUAL(SM_REJ_PERMISSIVE_FAILED, charger_sm_handle(&sm, EV_START, NULL));
+    TEST_ASSERT_EQUAL(SM_REJ_PERMISSIVE_FAILED, charger_sm_handle(&sm, EV_START, &none));
     TEST_ASSERT_FALSE(charger_sm_contactor_request(&sm));
-    /* Unguarded transitions (e.g. FAULT) still work without permissives. */
-    TEST_ASSERT_EQUAL(SM_OK, charger_sm_handle(&sm, EV_FAULT, NULL));
+    /* Unguarded transitions (e.g. FAULT) do not depend on the permissives. */
+    TEST_ASSERT_EQUAL(SM_OK, charger_sm_handle(&sm, EV_FAULT, &none));
     TEST_ASSERT_EQUAL(CHARGER_FAULT, charger_sm_state(&sm));
 }
 
@@ -237,14 +238,6 @@ void test_corrupted_state_fails_safe(void)
     TEST_ASSERT_EQUAL(CHARGER_FAULT, sm.state);
 }
 
-void test_null_instance_is_safe(void)
-{
-    charger_sm_init(NULL);
-    TEST_ASSERT_EQUAL(SM_REJ_INVALID_STATE, charger_sm_handle(NULL, EV_CONNECT, &ALL_OK));
-    TEST_ASSERT_FALSE(charger_sm_contactor_request(NULL));
-    TEST_ASSERT_EQUAL(CHARGER_FAULT, charger_sm_state(NULL));
-}
-
 void test_names_cover_all_values(void)
 {
     TEST_ASSERT_EQUAL_STRING("CHARGING", charger_sm_state_name(CHARGER_CHARGING));
@@ -315,7 +308,7 @@ int main(void)
     RUN_TEST(test_TC06_stop_ends_charging);
     RUN_TEST(test_ready_rejected_when_each_readiness_permissive_fails);
     RUN_TEST(test_start_rejected_when_each_start_permissive_fails);
-    RUN_TEST(test_null_permissives_fail_safe);
+    RUN_TEST(test_no_permissives_blocks_start_but_not_fault);
     RUN_TEST(test_every_state_event_pair_matches_design_table);
     RUN_TEST(test_TC07_10_fault_from_every_state_forces_contactor_off);
     RUN_TEST(test_TC11_clear_fault_rejected_while_cause_active);
@@ -323,7 +316,6 @@ int main(void)
     RUN_TEST(test_fault_processed_before_same_cycle_start_keeps_contactor_off);
     RUN_TEST(test_invalid_event_rejected);
     RUN_TEST(test_corrupted_state_fails_safe);
-    RUN_TEST(test_null_instance_is_safe);
     RUN_TEST(test_names_cover_all_values);
     RUN_TEST(test_TC21_TC22_random_event_sequences_preserve_invariants);
     return UNITY_END();

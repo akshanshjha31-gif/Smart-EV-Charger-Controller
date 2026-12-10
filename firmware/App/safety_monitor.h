@@ -1,11 +1,12 @@
-/**
- * @file    safety_monitor.h
- * @brief   Sensor limit checks (FR-04, FR-05) and the communication watchdog (FR-10).
+/*
+ * safety_monitor.h - limit checks on sensor readings, and the comm watchdog.
  *
- * The monitor converts one sensor sample into a mask of *present* fault causes.
- * Latching is the fault manager's job. Threshold rule: value > trip => cause present.
- * Overtemperature uses hysteresis: once present, it stays present until
- * temp <= trip - hysteresis. Portable C99, no hardware dependencies.
+ * The monitor turns one sensor reading into a mask of fault causes that are present
+ * right now. It does not latch anything; that is the fault manager's job.
+ *
+ * Trip rule: value > trip threshold. Overtemperature has hysteresis so it does not
+ * chatter around the threshold: it trips above ot_trip and releases only at or below
+ * ot_trip - ot_hyst.
  */
 #ifndef SAFETY_MONITOR_H
 #define SAFETY_MONITOR_H
@@ -15,46 +16,43 @@
 
 #include "app_types.h"
 
-typedef struct {
-    bool ot_present; /**< overtemperature hysteresis memory */
-} safety_monitor_t;
-
-/** Causes this monitor is responsible for (everything it can set or clear). */
-#define SAFETY_SENSOR_FAULTS                                                     \
-    (fault_mask_t)(FAULT_BIT(FAULT_OVERCURRENT) | FAULT_BIT(FAULT_OVERTEMP) |    \
+/* The causes safety_monitor_evaluate() owns. The comm timeout and config faults are
+ * decided elsewhere. */
+#define SAFETY_MONITOR_FAULTS                                                       \
+    (fault_mask_t)(FAULT_BIT(FAULT_OVERCURRENT) | FAULT_BIT(FAULT_OVERTEMP) |       \
                    FAULT_BIT(FAULT_OVERVOLTAGE) | FAULT_BIT(FAULT_EMERGENCY_STOP) | \
                    FAULT_BIT(FAULT_INTERNAL))
 
-void safety_monitor_init(safety_monitor_t *sm);
+typedef struct {
+    bool overtemp;          /* hysteresis memory */
+} safety_monitor_t;
 
-/** True if every value is inside the plausible range of docs/requirements.md 1.1. */
-bool safety_reading_plausible(const sensor_reading_t *r);
+void safety_monitor_init(safety_monitor_t *mon);
 
-/**
- * Evaluate one sample.
- * An invalid or implausible sample yields FAULT_INTERNAL only: its values cannot be trusted
- * for limit checks. The overtemperature memory is kept unchanged in that case.
- * A NULL argument yields FAULT_INTERNAL (fail-safe).
- * @return mask of fault causes present in this sample.
+/* True if the reading is valid and every value is within its plausible range. */
+bool sensor_reading_plausible(const sensor_reading_t *reading);
+
+/*
+ * An implausible reading reports FAULT_INTERNAL only: its values cannot be trusted
+ * for the limit checks, and the overtemperature memory is left as it was.
  */
-fault_mask_t safety_monitor_evaluate(safety_monitor_t *sm, const sensor_reading_t *r,
-                                     const safety_limits_t *lim);
+fault_mask_t safety_monitor_evaluate(safety_monitor_t *mon, const sensor_reading_t *reading,
+                                     const safety_limits_t *limits);
 
-/* ---------------------------------------------------------------- comm watchdog (FR-10) */
-
+/*
+ * Comm watchdog: while CHARGING, the host must send HEARTBEAT at least every
+ * comm_timeout_ms, otherwise fault 0x05 stops the charge. Outside CHARGING it is
+ * disarmed, so an idle charger with no host connected does not fault.
+ */
 typedef struct {
     bool     armed;
     uint32_t last_refresh_ms;
 } comm_watchdog_t;
 
 void comm_wd_init(comm_watchdog_t *wd);
-/** Arm and restart the timer (called on entry to CHARGING). */
 void comm_wd_arm(comm_watchdog_t *wd, uint32_t now_ms);
-/** Disarm (called whenever CHARGING is left). */
 void comm_wd_disarm(comm_watchdog_t *wd);
-/** Refresh; only the HEARTBEAT command calls this. Ignored while disarmed. */
-void comm_wd_refresh(comm_watchdog_t *wd, uint32_t now_ms);
-/** True if armed and at least @p timeout_ms have elapsed since the last refresh. */
+void comm_wd_refresh(comm_watchdog_t *wd, uint32_t now_ms);    /* ignored while disarmed */
 bool comm_wd_expired(const comm_watchdog_t *wd, uint32_t now_ms, uint32_t timeout_ms);
 
 #endif /* SAFETY_MONITOR_H */

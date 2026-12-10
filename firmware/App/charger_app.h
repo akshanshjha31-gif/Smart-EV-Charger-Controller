@@ -1,17 +1,18 @@
-/**
- * @file    charger_app.h
- * @brief   Application core: owns all module instances and runs the control cycle.
+/*
+ * charger_app.h - application core.
  *
- * The same code runs on the STM32 (called from main.c) and in the host simulator.
- * Everything hardware-specific is reached through charger_port_t, which the platform
- * fills in. Portable C99.
+ * Owns all module instances and runs the control step. The same code runs on the
+ * STM32 (from main.c) and in the host simulator; everything board-specific is reached
+ * through charger_port_t, which the platform fills in.
  *
- * Control step order (docs/state_machine.md section 5), used both by the periodic
- * control cycle and by every state-changing command:
- *   1. sample sensors   2. evaluate limits + comm watchdog -> fault causes/latches
- *   3. if any fault latched -> EV_FAULT first   4. the command's event (if any)
- *   5. apply the contactor request through port->set_contactor() (single owner)
- * A command can therefore never switch the contactor on while a fault is latched.
+ * Control step, run every APP_CONTROL_PERIOD_MS and also for every state-changing
+ * command, in this order:
+ *   1. read the sensors
+ *   2. evaluate limits and the comm watchdog, update fault causes and latches
+ *   3. if any fault is latched, feed EV_FAULT to the state machine first
+ *   4. then the command's event, if there is one
+ *   5. drive the contactor from the resulting state
+ * Because of step 3, a command can never close the contactor while a fault is latched.
  */
 #ifndef CHARGER_APP_H
 #define CHARGER_APP_H
@@ -27,83 +28,73 @@
 #include "safety_monitor.h"
 #include "session_manager.h"
 
-/** Platform services. Members marked optional may be NULL. */
 typedef struct {
-    /** Queue text for output. Must not block; may drop text when its buffer is full. */
+    /* Queue text for the UART. Must not block; may drop the text if the buffer is full. */
     void (*write)(const char *text);
-    /** Drive the (simulated) contactor. Called only from the control step. */
-    void (*set_contactor)(bool on);
-    /** Optional: fault indicator LED. */
-    void (*set_fault_indicator)(bool on);
-    /** Sample all sensors. Returns false if no valid sample could be taken. */
-    bool (*read_sensors)(sensor_reading_t *out, bool contactor_on, uint8_t current_limit_a);
-    /** Optional: simulated fault injection. NULL => INJECT is not supported. */
-    bool (*sim_inject)(inject_kind_t kind, int32_t value);
-    /** Optional: free-running CPU cycle counter for timing measurement. */
+    void (*set_contactor)(bool closed);
+    void (*set_fault_led)(bool on);
+    bool (*read_sensors)(sensor_reading_t *out, bool contactor_closed, uint8_t current_limit_a);
+    bool (*inject)(inject_kind_t kind, int32_t value);
     uint32_t (*cycle_count)(void);
-    /** Cycles per microsecond (used with cycle_count); 0 if unavailable. */
-    uint32_t cycles_per_us;
-    /** Optional: configuration storage. NULL => defaults only, no persistence. */
-    const config_storage_t *storage;
+    uint32_t cycles_per_us;                 /* 0 if cycle_count() is not a real counter */
+    const config_storage_t *storage;        /* NULL: no persistent configuration */
 } charger_port_t;
 
-/** Timing statistics (NFR-06, NFR-07). Cycle values are 0 if no counter is available. */
+/* Timing statistics, reported by STATUS. CPU-cycle values stay 0 on the host. */
 typedef struct {
-    uint32_t cycles_run;          /**< control cycles executed                         */
-    uint32_t late_cycles;         /**< cycles started > APP_LATE_CYCLE_LIMIT_MS late   */
-    uint32_t max_gap_ms;          /**< longest interval between control cycle starts  */
-    uint32_t exec_last_cyc;       /**< execution time of the last control cycle        */
-    uint32_t exec_max_cyc;        /**< worst-case control cycle execution time         */
-    uint32_t fault_resp_last_cyc; /**< sensor sample -> contactor OFF, last new fault  */
-    uint32_t fault_resp_max_cyc;  /**< worst case of the above                         */
+    uint32_t cycles_run;
+    uint32_t late_cycles;               /* started more than APP_LATE_CYCLE_LIMIT_MS late */
+    uint32_t max_gap_ms;                /* longest time between two control cycles */
+    uint32_t exec_last_cycles;
+    uint32_t exec_max_cycles;
+    uint32_t fault_resp_last_cycles;    /* sensor read to contactor open, new fault */
+    uint32_t fault_resp_max_cycles;
 } app_timing_t;
 
 typedef struct charger_app {
     const charger_port_t *port;
 
-    charger_sm_t     sm;
-    fault_mgr_t      faults;
-    safety_monitor_t monitor;
-    comm_watchdog_t  comm_wd;
-    session_t        session;
-    line_asm_t       line;
+    charger_sm_t      sm;
+    fault_mgr_t       faults;
+    safety_monitor_t  monitor;
+    comm_watchdog_t   comm_wd;
+    session_t         session;
+    line_asm_t        line;
 
-    charger_config_t cfg;
-    bool             cfg_valid;
-    cfg_status_t     boot_cfg_status;
+    charger_config_t  cfg;
+    bool              cfg_valid;
+    cfg_status_t      boot_cfg_status;
 
-    fault_mask_t     fault_announced; /**< latches already reported with "FAULT code=" */
-    sensor_reading_t last_reading;
-    bool             contactor_out;  /**< level last written to the output */
+    sensor_reading_t  last_reading;
+    bool              contactor_closed;     /* level last written to the output */
+    fault_mask_t      faults_reported;      /* latches already announced on the UART */
 
-    uint32_t         boot_ms;
-    uint32_t         last_cycle_ms;
-    bool             resync;         /**< skip the late-cycle check once (after Flash ops) */
-    uint32_t         cmd_count;
-    uint32_t         cmd_errors;
-    app_timing_t     timing;
+    uint32_t          boot_ms;
+    uint32_t          last_cycle_ms;
+    bool              skip_late_check;      /* set after a blocking Flash operation */
+    uint32_t          commands_received;
+    uint32_t          commands_rejected;
+    app_timing_t      timing;
 } charger_app_t;
 
-/** Initialise everything with the contactor OFF, then load the configuration. */
-void charger_app_init(charger_app_t *app, const charger_port_t *port, uint32_t now_ms);
+/*
+ * Opens the contactor, initialises all modules and loads the stored configuration.
+ * Returns false if the port is missing a required function.
+ */
+bool charger_app_init(charger_app_t *app, const charger_port_t *port, uint32_t now_ms);
 
-/** Feed one received character; complete lines are executed immediately. */
+/* Feed one received character. A completed line is executed straight away. */
 void charger_app_rx_char(charger_app_t *app, char c, uint32_t now_ms);
 
-/** Execute one command line (without terminator). */
 void charger_app_execute_line(charger_app_t *app, const char *line, uint32_t now_ms);
 
-/** Superloop hook: runs the control cycle when APP_CONTROL_PERIOD_MS has elapsed. */
+/* Call from the main loop as often as possible; runs the control cycle when it is due. */
 void charger_app_poll(charger_app_t *app, uint32_t now_ms);
 
-/** One control cycle (normally called through charger_app_poll()). */
 void charger_app_control_cycle(charger_app_t *app, uint32_t now_ms);
 
-/** Formatted output of one line; "\r\n" is appended. Long output is truncated safely. */
+/* printf-style output of one line, "\r\n" is appended. Long lines are truncated. */
 void charger_app_printf(const charger_app_t *app, const char *fmt, ...)
-#if defined(__GNUC__)
-    __attribute__((format(printf, 2, 3)))
-#endif
-    ;
+    __attribute__((format(printf, 2, 3)));
 
 #endif /* CHARGER_APP_H */

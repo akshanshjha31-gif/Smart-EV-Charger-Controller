@@ -1,6 +1,5 @@
-/**
- * @file    comms_uart.h
- * @brief   Interrupt-driven USART1 with fixed-size RX and TX ring buffers (FR-03.7).
+/*
+ * comms_uart.h - interrupt-driven USART1 with fixed-size RX and TX ring buffers.
  *
  * Pins: PA9 = TX, PA10 = RX. 115200 8N1.
  *

@@ -1,7 +1,6 @@
-/**
- * @file    sim_main.c
- * @brief   Host simulator: the unmodified application core (charger_app + all App modules
- *          + simulated sensor backend) driven over stdin/stdout with virtual time.
+/*
+ * sim_main.c - host simulator: the real application core (charger_app, all App modules
+ * and the simulated sensors) driven over stdin/stdout with virtual time.
  *
  * Usage:  host_sim [--flash FILE] [--start-ms N]
  *
@@ -36,7 +35,6 @@
 
 #define FLASH_PAGE_SIZE 1024u
 
-/* ---------------------------------------------------------------- simulated hardware */
 static bool     g_contactor;
 static uint32_t g_contactor_switches;
 static uint8_t  g_flash[FLASH_PAGE_SIZE];
@@ -55,9 +53,15 @@ static void hw_set_contactor(bool on)
     g_contactor = on;
 }
 
-static bool hw_read_sensors(sensor_reading_t *out, bool contactor_on, uint8_t limit_a)
+static void hw_set_fault_led(bool on)
 {
-    return sensor_sim_read(out, contactor_on, limit_a);
+    (void)on;
+}
+
+/* No cycle counter on the host: timing values in STATUS read 0. */
+static uint32_t hw_cycle_count(void)
+{
+    return 0u;
 }
 
 static void flash_persist(void)
@@ -104,8 +108,6 @@ static bool flash_write(uint32_t off, const uint8_t *src, uint32_t len)
 
 static const config_storage_t g_storage = { flash_read, flash_erase, flash_write };
 
-/* ---------------------------------------------------------------- main */
-
 int main(int argc, char **argv)
 {
     uint32_t now = 0u;
@@ -138,12 +140,21 @@ int main(int argc, char **argv)
 
     sensor_sim_init();
     static const charger_port_t port = {
-        hw_write, hw_set_contactor, NULL, hw_read_sensors, sensor_sim_inject,
-        NULL, 0u, &g_storage
+        .write         = hw_write,
+        .set_contactor = hw_set_contactor,
+        .set_fault_led = hw_set_fault_led,
+        .read_sensors  = sensor_sim_read,
+        .inject        = sensor_sim_inject,
+        .cycle_count   = hw_cycle_count,
+        .cycles_per_us = 0u,
+        .storage       = &g_storage,
     };
     static charger_app_t app;
     g_contactor = true; /* deliberately wrong: init must force it OFF */
-    charger_app_init(&app, &port, now);
+    if (!charger_app_init(&app, &port, now)) {
+        fprintf(stderr, "charger_app_init failed\n");
+        return 1;
+    }
 
     char line[4096];
     while (fgets(line, sizeof line, stdin) != NULL) {

@@ -1,6 +1,5 @@
-/**
- * @file    app_types.h
- * @brief   Types shared by several application modules. Portable C99.
+/*
+ * app_types.h - types shared by several application modules.
  */
 #ifndef APP_TYPES_H
 #define APP_TYPES_H
@@ -8,7 +7,6 @@
 #include <stdbool.h>
 #include <stdint.h>
 
-/** Project-defined fault codes (FR-05, docs/requirements.md section 3). */
 typedef enum {
     FAULT_NONE           = 0x00,
     FAULT_OVERCURRENT    = 0x01,
@@ -21,44 +19,43 @@ typedef enum {
     FAULT_CODE_MAX       = 0x07
 } fault_code_t;
 
-/** One bit per fault code: bit n set => fault code n. Bit 0 is unused. */
+/* One bit per fault code, bit n = code n (bit 0 unused). */
 typedef uint16_t fault_mask_t;
 #define FAULT_BIT(code) ((fault_mask_t)(1u << (unsigned)(code)))
 
-/** Simulated fault injections (INJECT command). */
+/* What the INJECT command can simulate. */
 typedef enum {
     INJECT_OVERCURRENT = 0,
     INJECT_OVERTEMP,
     INJECT_OVERVOLTAGE,
     INJECT_EMERGENCY_STOP,
-    INJECT_CLEAR,          /**< return all simulated values to nominal, release e-stop */
+    INJECT_CLEAR,           /* back to nominal values, e-stop released */
     INJECT_COUNT
 } inject_kind_t;
 
-/** One sensor sample in internal units (docs/requirements.md section 1.1). */
 typedef struct {
     int32_t current_ma;
     int32_t voltage_mv;
-    int16_t temp_dc;       /**< 0.1 degC */
-    bool    estop_active;  /**< true = emergency stop pressed */
-    bool    valid;         /**< false = backend could not produce a reading */
+    int16_t temp_deci_c;
+    bool    estop_active;
+    bool    valid;          /* false: the backend could not take a sample */
 } sensor_reading_t;
 
-/** Trip thresholds used by the safety monitor (taken from the active configuration). */
 typedef struct {
     int32_t oc_trip_ma;
     int32_t ov_trip_mv;
-    int16_t ot_trip_dc;
-    int16_t ot_hyst_dc;
+    int16_t ot_trip_deci_c;
+    int16_t ot_hyst_deci_c;
 } safety_limits_t;
 
-/**
- * Milliseconds elapsed since @p since. Correct across the 2^32 ms tick rollover
- * because unsigned subtraction is modulo 2^32 (valid for intervals < 49.7 days).
+/*
+ * Time since 'since' on the free-running 32-bit ms tick. Unsigned subtraction is
+ * modulo 2^32, so the result stays correct when the tick wraps (after 49.7 days),
+ * as long as the interval itself is shorter than that.
  */
 static inline uint32_t elapsed_ms(uint32_t now, uint32_t since)
 {
-    return (uint32_t)(now - since);
+    return now - since;
 }
 
 #endif /* APP_TYPES_H */

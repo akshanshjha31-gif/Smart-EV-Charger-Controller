@@ -1,6 +1,5 @@
-/**
- * @file    flash_storage.c
- * @brief   Internal-Flash backend for the configuration record.
+/*
+ * flash_storage.c - stores the configuration record in the last Flash page.
  */
 #include "flash_storage.h"
 

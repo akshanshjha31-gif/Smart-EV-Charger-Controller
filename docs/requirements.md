@@ -39,8 +39,8 @@
 | `current_limit_a` | 16 A | 6 … `max_current_a` | — |
 | `oc_trip_ma` | 36 000 mA | `max_current_a`·1000 … 80 000 | must be ≥ max current |
 | `ov_trip_mv` | 253 000 mV (230 V + 10 %) | 231 000 … 300 000 | — |
-| `ot_trip_dc` | 700 (70.0 °C) | 400 … 1200 | — |
-| `ot_hysteresis_dc` | 50 (5.0 °C) | 10 … 200 | — |
+| `ot_trip_deci_c` | 700 (70.0 °C) | 400 … 1200 | — |
+| `ot_hyst_deci_c` | 50 (5.0 °C) | 10 … 200 | — |
 | `comm_timeout_ms` | 30 000 ms | 1 000 … 60 000 | — |
 | `crc32` | computed | CRC-32/IEEE over all preceding bytes | — |
 
@@ -117,7 +117,7 @@
 | Code | Name | Detection | Severity | State / output | Latched | Recovery (CLEAR_FAULT accepted when…) | Before the next session |
 |---|---|---|---|---|---|---|---|
 | 0x01 | Overcurrent | `current_ma > oc_trip_ma` | Critical | → FAULT, contactor OFF | Yes | `current_ma ≤ oc_trip_ma` | CLEAR_FAULT → IDLE, then the full CONNECT → READY → START sequence |
-| 0x02 | Overtemperature | `temp_dc > ot_trip_dc` | Critical | → FAULT, contactor OFF | Yes | `temp_dc ≤ ot_trip_dc − ot_hysteresis_dc` | Same as above |
+| 0x02 | Overtemperature | `temp_deci_c > ot_trip_deci_c` | Critical | → FAULT, contactor OFF | Yes | `temp_deci_c ≤ ot_trip_deci_c − ot_hyst_deci_c` | Same as above |
 | 0x03 | Overvoltage | `voltage_mv > ov_trip_mv` | Critical | → FAULT, contactor OFF | Yes | `voltage_mv ≤ ov_trip_mv` | Same as above |
 | 0x04 | Emergency stop | E-stop input asserted | Critical | → FAULT, contactor OFF | Yes | E-stop input released | Same as above |
 | 0x05 | Communication timeout | No `HEARTBEAT` for `comm_timeout_ms` while CHARGING | Critical | → FAULT, contactor OFF | Yes | Supervisor disarmed (always true once out of CHARGING) | Same as above |

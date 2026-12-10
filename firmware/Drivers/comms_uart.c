@@ -1,7 +1,5 @@
-/**
- * @file    comms_uart.c
- * @brief   Interrupt-driven USART1 with RX/TX ring buffers. See comms_uart.h for the
- *          concurrency model.
+/*
+ * comms_uart.c - interrupt-driven USART1. The concurrency rules are in comms_uart.h.
  *
  * The HAL is used for clock, GPIO and UART initialisation only. The ISR accesses the
  * registers directly: it is short, it handles one byte per interrupt, and it avoids the
@@ -71,8 +69,6 @@ bool comms_uart_init(uint32_t baud)
     return true;
 }
 
-/* ------------------------------------------------------------------ ISR (keep short) */
-
 void comms_uart_irq_handler(void)
 {
     const uint32_t sr = USART1->SR;
@@ -103,8 +99,6 @@ void comms_uart_irq_handler(void)
         }
     }
 }
-
-/* ------------------------------------------------------------------ main-loop side */
 
 uint32_t comms_uart_read(uint8_t *dst, uint32_t max)
 {

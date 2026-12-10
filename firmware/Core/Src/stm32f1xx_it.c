@@ -1,9 +1,8 @@
-/**
- * @file    stm32f1xx_it.c
- * @brief   Cortex-M3 exception and peripheral interrupt handlers.
+/*
+ * stm32f1xx_it.c - exception and interrupt handlers.
  *
- * Every handler is short (NFR-03). Fault exceptions force the outputs safe with direct
- * register writes (the HAL state may be corrupt) and wait for the watchdog reset.
+ * Fault exceptions open the contactor with direct register writes (the HAL state may
+ * be corrupt at that point) and then wait for the independent watchdog to reset us.
  */
 #include "stm32f1xx_hal.h"
 

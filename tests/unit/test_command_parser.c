@@ -166,7 +166,6 @@ void test_TC12_malformed_commands_rejected(void)
     TEST_ASSERT_EQUAL(PARSE_BAD_CHAR, cmd_parse("ST\xC3\xA4TUS", &c));
     TEST_ASSERT_EQUAL(PARSE_EMPTY, cmd_parse("", &c));
     TEST_ASSERT_EQUAL(PARSE_EMPTY, cmd_parse("   \t ", &c));
-    TEST_ASSERT_EQUAL(PARSE_EMPTY, cmd_parse(NULL, &c));
 }
 
 void test_parse_does_not_modify_output_on_error(void)

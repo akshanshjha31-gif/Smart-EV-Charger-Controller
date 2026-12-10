@@ -1,47 +1,42 @@
-/**
- * @file    command_parser.c
- * @brief   Bounded line assembly and text-command parsing.
+/*
+ * command_parser.c - UART line assembly and command parsing.
  */
 #include "command_parser.h"
 
 #include <stddef.h>
 #include <string.h>
 
-/* ================================================================ line assembly */
+#define ASCII_BACKSPACE 0x08
+#define ASCII_DEL       0x7F
 
 void line_asm_init(line_asm_t *la)
 {
-    if (la != NULL) {
-        la->len = 0u;
-        la->overflow = false;
-        la->buf[0] = '\0';
-    }
+    la->len = 0u;
+    la->overflow = false;
+    la->buf[0] = '\0';
 }
 
 line_status_t line_asm_push(line_asm_t *la, char c)
 {
-    if (la == NULL) {
-        return LINE_NONE;
-    }
-
     if ((c == '\r') || (c == '\n')) {
-        line_status_t st = LINE_NONE;
+        line_status_t status = LINE_NONE;
+
         if (la->overflow) {
-            st = LINE_OVERFLOW;            /* report the discarded line once        */
-        } else if (la->len > 0u) {
+            status = LINE_OVERFLOW;
+        } else if (la->len > 0u) {      /* the LF of a CRLF pair gives an empty line */
             la->buf[la->len] = '\0';
-            st = LINE_READY;               /* empty lines (e.g. LF of CRLF) ignored */
+            status = LINE_READY;
         }
-        la->len = 0u;                      /* buf stays valid until the next byte   */
+        la->len = 0u;
         la->overflow = false;
-        return st;
+        return status;
     }
 
     if (la->overflow) {
-        return LINE_NONE;                  /* discarding until the next terminator  */
+        return LINE_NONE;               /* dropping the rest of an over-long line */
     }
 
-    if ((c == '\b') || (c == (char)0x7F)) {
+    if ((c == ASCII_BACKSPACE) || (c == ASCII_DEL)) {
         if (la->len > 0u) {
             la->len--;
         }
@@ -49,31 +44,23 @@ line_status_t line_asm_push(line_asm_t *la, char c)
     }
 
     if (la->len >= CMD_MAX_LEN) {
-        la->overflow = true;               /* never write beyond buf[CMD_MAX_LEN-1] */
+        la->overflow = true;
         return LINE_NONE;
     }
 
-    la->buf[la->len] = c;
-    la->len++;
+    la->buf[la->len++] = c;
     return LINE_NONE;
 }
 
-const char *line_asm_line(const line_asm_t *la)
-{
-    return (la != NULL) ? la->buf : "";
-}
-
-/* ================================================================ parsing */
-
-typedef enum { ARG_NONE = 0, ARG_NUMBER, ARG_INJECT } arg_kind_t;
+typedef enum { ARG_NONE = 0, ARG_NUMBER, ARG_INJECT } arg_type_t;
 
 typedef struct {
     const char *name;
     cmd_id_t    id;
-    arg_kind_t  arg;
-} cmd_entry_t;
+    arg_type_t  arg;
+} cmd_def_t;
 
-static const cmd_entry_t k_commands[] = {
+static const cmd_def_t commands[] = {
     { "HELP",        CMD_HELP,        ARG_NONE   },
     { "STATUS",      CMD_STATUS,      ARG_NONE   },
     { "CONNECT",     CMD_CONNECT,     ARG_NONE   },
@@ -90,121 +77,146 @@ static const cmd_entry_t k_commands[] = {
     { "HEARTBEAT",   CMD_HEARTBEAT,   ARG_NONE   },
 };
 
-static const char *const k_inject_names[INJECT_COUNT] = {
+#define NUM_COMMANDS (sizeof(commands) / sizeof(commands[0]))
+
+static const char *const inject_names[INJECT_COUNT] = {
     "OVERCURRENT", "OVERTEMP", "OVERVOLTAGE", "EMERGENCY_STOP", "CLEAR"
 };
 
-#define MAX_TOKENS 3u /* command + argument + one more to detect extra arguments */
+/* Command + one argument, plus one more slot to detect an unexpected extra argument. */
+#define MAX_TOKENS 3u
 
-static bool is_space(char c) { return (c == ' ') || (c == '\t'); }
+static bool is_blank(char c)
+{
+    return (c == ' ') || (c == '\t');
+}
 
 static char to_upper(char c)
 {
-    return ((c >= 'a') && (c <= 'z')) ? (char)(c - ('a' - 'A')) : c;
+    return ((c >= 'a') && (c <= 'z')) ? (char)(c - 'a' + 'A') : c;
 }
 
-static parse_result_t parse_number(const char *s, uint32_t *out)
+/*
+ * Split buf into at most MAX_TOKENS words, in place: the blanks after each word are
+ * overwritten with NUL. Returns the number of words found.
+ */
+static uint32_t split_words(char *buf, const char *words[MAX_TOKENS])
 {
-    uint32_t v = 0u;
+    uint32_t count = 0u;
+    char *p = buf;
+
+    while (count < MAX_TOKENS) {
+        while (is_blank(*p)) {
+            p++;
+        }
+        if (*p == '\0') {
+            break;
+        }
+        words[count++] = p;
+        while ((*p != '\0') && !is_blank(*p)) {
+            p++;
+        }
+        if (*p != '\0') {
+            *p++ = '\0';
+        }
+    }
+    return count;
+}
+
+static parse_result_t parse_number(const char *text, uint32_t *out)
+{
+    uint32_t value = 0u;
     uint32_t digits = 0u;
 
-    for (; *s != '\0'; s++) {
-        if ((*s < '0') || (*s > '9')) {
-            return PARSE_BAD_NUMBER;        /* rejects sign, '.', hex, trailing text */
+    for (; *text != '\0'; text++) {
+        if ((*text < '0') || (*text > '9')) {
+            return PARSE_BAD_NUMBER;    /* no sign, decimal point or hex */
         }
         if (++digits > CMD_MAX_NUMBER_DIGITS) {
-            return PARSE_BAD_NUMBER;        /* bounded: 99999 fits easily in uint32_t */
+            return PARSE_BAD_NUMBER;
         }
-        v = (v * 10u) + (uint32_t)(*s - '0');
+        value = (value * 10u) + (uint32_t)(*text - '0');
     }
     if (digits == 0u) {
         return PARSE_BAD_NUMBER;
     }
-    *out = v;
+    *out = value;
     return PARSE_OK;
+}
+
+static const cmd_def_t *find_command(const char *name)
+{
+    for (size_t i = 0u; i < NUM_COMMANDS; i++) {
+        if (strcmp(name, commands[i].name) == 0) {
+            return &commands[i];
+        }
+    }
+    return NULL;
 }
 
 parse_result_t cmd_parse(const char *line, command_t *out)
 {
-    if ((line == NULL) || (out == NULL)) {
-        return PARSE_EMPTY;
-    }
-
-    /* Copy into a bounded, upper-case work buffer and split it into tokens in place. */
+    /* Work on an upper-case copy so the caller's line is left untouched. */
     char work[CMD_MAX_LEN + 1u];
-    uint32_t n = 0u;
-    for (; line[n] != '\0'; n++) {
-        if (n >= CMD_MAX_LEN) {
+    size_t len = 0u;
+
+    for (; line[len] != '\0'; len++) {
+        const char c = line[len];
+
+        if (len >= CMD_MAX_LEN) {
             return PARSE_TOO_LONG;
         }
-        const char c = line[n];
-        if (!is_space(c) && ((c < 0x21) || (c > 0x7E))) {
+        if (!is_blank(c) && ((c < '!') || (c > '~'))) {
             return PARSE_BAD_CHAR;
         }
-        work[n] = to_upper(c);
+        work[len] = to_upper(c);
     }
-    work[n] = '\0';
+    work[len] = '\0';
 
-    const char *tok[MAX_TOKENS] = { NULL, NULL, NULL };
-    uint32_t ntok = 0u;
-    for (uint32_t i = 0u; (i < n) && (ntok < MAX_TOKENS); ) {
-        while ((i < n) && is_space(work[i])) { work[i] = '\0'; i++; }
-        if (i >= n) { break; }
-        tok[ntok++] = &work[i];
-        while ((i < n) && !is_space(work[i])) { i++; }
-    }
-    /* Whitespace after a token is overwritten with NUL by the next loop pass, so tok[0]
-     * and tok[1] are always terminated; tok[2] is only used to detect an extra argument. */
-    if (ntok == 0u) {
+    const char *words[MAX_TOKENS];
+    const uint32_t num_words = split_words(work, words);
+    if (num_words == 0u) {
         return PARSE_EMPTY;
     }
 
-    const cmd_entry_t *e = NULL;
-    for (uint32_t i = 0u; i < (sizeof k_commands / sizeof k_commands[0]); i++) {
-        if (strcmp(tok[0], k_commands[i].name) == 0) {
-            e = &k_commands[i];
-            break;
-        }
-    }
-    if (e == NULL) {
+    const cmd_def_t *def = find_command(words[0]);
+    if (def == NULL) {
         return PARSE_UNKNOWN;
     }
 
-    const uint32_t needed = (e->arg == ARG_NONE) ? 1u : 2u;
-    if (ntok < needed) {
+    const uint32_t expected = (def->arg == ARG_NONE) ? 1u : 2u;
+    if (num_words < expected) {
         return PARSE_MISSING_ARG;
     }
-    if (ntok > needed) {
+    if (num_words > expected) {
         return PARSE_EXTRA_ARG;
     }
 
-    command_t cmd = { e->id, 0u, INJECT_CLEAR };
+    command_t cmd = { def->id, 0u, INJECT_CLEAR };
 
-    if (e->arg == ARG_NUMBER) {
-        const parse_result_t r = parse_number(tok[1], &cmd.value);
-        if (r != PARSE_OK) {
-            return r;
+    if (def->arg == ARG_NUMBER) {
+        const parse_result_t result = parse_number(words[1], &cmd.value);
+        if (result != PARSE_OK) {
+            return result;
         }
-    } else if (e->arg == ARG_INJECT) {
-        uint32_t k = 0u;
-        while ((k < (uint32_t)INJECT_COUNT) && (strcmp(tok[1], k_inject_names[k]) != 0)) {
-            k++;
+    } else if (def->arg == ARG_INJECT) {
+        unsigned kind = 0u;
+        while ((kind < INJECT_COUNT) && (strcmp(words[1], inject_names[kind]) != 0)) {
+            kind++;
         }
-        if (k >= (uint32_t)INJECT_COUNT) {
+        if (kind == INJECT_COUNT) {
             return PARSE_BAD_ARG;
         }
-        cmd.inject = (inject_kind_t)k;
-    } else {
-        /* ARG_NONE: nothing to do */
+        cmd.inject = (inject_kind_t)kind;
     }
 
     *out = cmd;
     return PARSE_OK;
 }
 
-const char *cmd_parse_result_name(parse_result_t r)
+const char *cmd_parse_result_name(parse_result_t result)
 {
-    switch (r) {
+    switch (result) {
     case PARSE_OK:          return "ok";
     case PARSE_EMPTY:       return "empty";
     case PARSE_BAD_CHAR:    return "bad_char";
@@ -218,7 +230,7 @@ const char *cmd_parse_result_name(parse_result_t r)
     }
 }
 
-const char *cmd_inject_name(inject_kind_t k)
+const char *cmd_inject_name(inject_kind_t kind)
 {
-    return ((unsigned)k < (unsigned)INJECT_COUNT) ? k_inject_names[k] : "UNKNOWN";
+    return ((unsigned)kind < INJECT_COUNT) ? inject_names[kind] : "UNKNOWN";
 }

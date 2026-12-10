@@ -12,12 +12,12 @@ safety-certified, and its software fault handling does **not** replace independe
 protection. The "contactor" output drives an LED. Do not connect this project to mains voltage,
 a vehicle or a charging power stage.
 
-## Verification status (honest)
+## Verification status
 
 | What | Status |
 |---|---|
-| Application logic (state machine, faults, safety, sessions, parser, config/CRC, diagnostics) | Built with `-Wall -Wextra -Wconversion -Werror`; **82 unit tests + 56 integration tests pass on the host** |
-| Firmware image (`firmware.elf/.hex/.bin`) | **Builds** with arm-none-eabi-gcc 12.3.1 (xPack, via PlatformIO), MinSizeRel, no compiler warnings: FLASH 15 716 B / 63 KB (24.4 %), RAM 4 192 B / 20 KB (20.5 %, incl. 2 KB stack reserve) |
+| Application logic (state machine, faults, safety, sessions, parser, config/CRC, diagnostics) | Built with `-Wall -Wextra -Wconversion -Werror`; **77 unit tests + 56 integration tests pass on the host** |
+| Firmware image (`firmware.elf/.hex/.bin`) | **Builds** with arm-none-eabi-gcc 12.3.1 (xPack, via PlatformIO), MinSizeRel, no compiler warnings: FLASH 15 356 B / 63 KB (23.8 %), RAM 4 184 B / 20 KB (20.4 %, incl. 2 KB stack reserve) |
 | Flashing, behaviour on the board | **Not yet done**: no board / ST-Link attached so far |
 | Timing (10 ms loop, ≤ 20 ms fault response) | Instrumented (DWT cycle counter, reported by `STATUS`); **not yet measured on hardware** |
 
@@ -45,7 +45,7 @@ a vehicle or a charging power stage.
 The same `charger_app` code runs on the MCU and in the host simulator, so the integration
 tests exercise the real application logic.
 
-Design documents: [requirements](docs/requirements.md) · [state machine](docs/state_machine.md)
+Design documents: [requirements](docs/requirements.md) · [state machine](docs/state_machine.md) · [design notes](docs/design_notes.md)
 
 ## Hardware
 
