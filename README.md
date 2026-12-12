@@ -1,7 +1,7 @@
 # STM32-Based Smart EV Charger Controller — Bare-Metal Firmware
 
 A simulated AC EVSE (Electric Vehicle Supply Equipment) controller for the STM32F103C8
-("Blue Pill"), written in bare-metal Embedded C with no RTOS. It demonstrates a charging
+("Blue Pill"), written in bare-metal Embedded C. It demonstrates a charging
 state machine, a non-blocking superloop, interrupt-driven UART, fault detection and latching,
 session tracking, CRC-protected configuration in internal Flash, and host-side automated testing.
 
